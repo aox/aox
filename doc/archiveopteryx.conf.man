@@ -624,6 +624,18 @@ certificate at runtime and stores both in
 .IR $CONFIGDIR/automatic-key.pem .
 .IP tls-certificate-label
 is not used in 3.1.4.
+.IP tls-ca-file
+is the absolute file name of a bundle of CA certificates in PEM form,
+used to verify the servers Archiveopteryx connects to as a TLS client.
+By default it looks for
+.IR /etc/ssl/certs/ca-certificates.crt ,
+.IR /etc/pki/tls/certs/ca-bundle.crt
+and
+.IR /etc/ssl/cert.pem ,
+in that order, and treats finding none of them as a fatal error.
+It must be a file, not a directory: the file is read at startup,
+before the server chroots, while a directory would be searched during
+the handshake, when it is no longer reachable.
 .SH SYNTAX
 .PP
 The name is case insensitive, as shown:

@@ -5,3 +5,4 @@ SubInclude TOP server ;
 HDRS += [ FDirName $(TOP) http ] ;
 
 Build http : http.cpp handler.cpp autoconfig.cpp ;
+Build httpclient : httpresponse.cpp httpclient.cpp ;

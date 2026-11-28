@@ -627,17 +627,20 @@ void Connection::enqueue( const EString &s )
 */
 
 
-/*! Starts TLS negotiation on this connection. */
+/*! Starts TLS negotiation on this connection. If \a asClient is true
+    this end initiates the handshake and verifies the peer against \a
+    host, which must be the name we meant to reach, not one the peer
+    told us.
+*/
 
-void Connection::startTls()
+void Connection::startTls( bool asClient, const EString & host )
 {
     if ( d->tls || !valid() )
         return;
 
     write();
 
-    log( "Negotiating TLS for client " + peer().string(),
-         Log::Debug );
+    log( "Negotiating TLS with " + peer().string(), Log::Debug );
 
     int sv[2];
     int r = ::socketpair( AF_UNIX, SOCK_STREAM, 0, sv );
@@ -649,7 +652,7 @@ void Connection::startTls()
         return;
     }
 
-    TlsThread * t = new TlsThread();
+    TlsThread * t = new TlsThread( asClient, host );
     if ( t->broken() ) {
         log( "Cannot create more threads", Log::Error );
         close();

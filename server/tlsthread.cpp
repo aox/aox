@@ -13,6 +13,7 @@
 
 #include <openssl/ssl.h>
 #include <openssl/err.h>
+#include <openssl/x509v3.h>
 
 
 static const int bs = 32768;
@@ -82,6 +83,8 @@ static void * trampoline( void * t )
 
 
 static SSL_CTX * ctx = 0;
+static SSL_CTX * clientCtx = 0;
+static bool caLoaded = false;
 
 
 /*! Perform any OpenSSL initialisation needed to enable us to create
@@ -132,6 +135,70 @@ void TlsThread::setup()
 
     // we don't ask for a client cert
     SSL_CTX_set_verify( ctx, SSL_VERIFY_NONE, NULL );
+
+    setupClient();
+}
+
+
+/*! Creates the context used for outgoing connections. It verifies the
+    peer, which the server context does not, and demands TLS 1.2 or
+    better: RFC8996 deprecates everything older, and anything we talk
+    to as a client is a server we chose, not one that chose us.
+*/
+
+void TlsThread::setupClient()
+{
+    clientCtx = ::SSL_CTX_new( SSLv23_client_method() );
+    SSL_CTX_set_options( clientCtx,
+                         SSL_OP_ALL | SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 );
+    SSL_CTX_set_min_proto_version( clientCtx, TLS1_2_VERSION );
+    SSL_CTX_set_cipher_list( clientCtx, "HIGH:!aNULL:!MD5:!RC4:!3DES:!kRSA" );
+    SSL_CTX_set_verify( clientCtx, SSL_VERIFY_PEER, 0 );
+    SSL_CTX_set_verify_depth( clientCtx, 9 );
+
+    // The bundle has to be read into the store here and now. The
+    // lookups happen during the handshake, long after secure() has
+    // chrooted us, and openssl reads a CAfile eagerly but searches a
+    // CApath directory lazily. So: a file, loaded before the chroot.
+    static const char * bundles[] = {
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/cert.pem",
+        0
+    };
+
+    EString ca( Configuration::text( Configuration::TlsCaFile ) );
+    uint i = 0;
+    while ( !caLoaded && ( !ca.isEmpty() || bundles[i] ) ) {
+        EString f( ca.isEmpty() ? EString( bundles[i] ) : ca );
+        if ( SSL_CTX_load_verify_locations( clientCtx, f.cstr(), 0 ) ) {
+            caLoaded = true;
+            log( "Using CA certificates from " + f, Log::Debug );
+        }
+        else {
+            ERR_clear_error();
+        }
+        if ( !ca.isEmpty() )
+            break;
+        i++;
+    }
+
+    if ( !caLoaded )
+        log( "Cannot verify TLS servers: no CA bundle. Looked at " +
+             ( ca.isEmpty() ? EString( "the usual locations" ) : ca.quoted() ) +
+             ". Set tls-ca-file.",
+             Log::Disaster );
+}
+
+
+/*! Returns true if an outgoing TLS connection can verify the server
+    it talks to, and false if setup() has not run or found no CA
+    bundle.
+*/
+
+bool TlsThread::canVerify()
+{
+    return clientCtx && caLoaded;
 }
 
 
@@ -147,17 +214,37 @@ void TlsThread::setup()
     to initiate the handshake).
 */
 
-TlsThread::TlsThread( bool asClient )
+TlsThread::TlsThread( bool asClient, const EString & host )
     : d( new TlsThreadData )
 {
     if ( !ctx )
         setup();
 
-    d->ssl = ::SSL_new( ctx );
-    if ( asClient )
+    if ( asClient && !clientCtx ) {
+        d->broken = true;
+        return;
+    }
+
+    d->ssl = ::SSL_new( asClient ? clientCtx : ctx );
+    if ( asClient ) {
         SSL_set_connect_state( d->ssl );
-    else
+        if ( host.isEmpty() ) {
+            // Verifying the chain without checking the name proves
+            // only that the peer holds some valid certificate, which
+            // any peer with a certificate does.
+            log( "Connecting without a host name to verify", Log::Error );
+        }
+        else {
+            SSL_set_hostflags( d->ssl,
+                               X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS );
+            if ( !SSL_set1_host( d->ssl, host.cstr() ) )
+                log( "Cannot verify the name " + host.quoted(), Log::Error );
+            SSL_set_tlsext_host_name( d->ssl, host.cstr() );
+        }
+    }
+    else {
         SSL_set_accept_state( d->ssl );
+    }
 
     if ( !BIO_new_bio_pair( &d->sslBio, bs, &d->networkBio, bs ) ) {
         // an error. hm?

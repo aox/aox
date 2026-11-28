@@ -216,7 +216,8 @@ static struct {
     { "statistics-address", Configuration::StatisticsAddress, "127.0.0.1" },
     { "ldap-server-address", Configuration::LdapServerAddress, "127.0.0.1" },
     { "http-address", Configuration::HttpAddress, "127.0.0.1" },
-    { "https-address", Configuration::HttpsAddress, "127.0.0.1" }
+    { "https-address", Configuration::HttpsAddress, "127.0.0.1" },
+    { "tls-ca-file", Configuration::TlsCaFile, "" }
 };
 
 

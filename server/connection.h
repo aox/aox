@@ -62,7 +62,7 @@ public:
     Type type() const;
     virtual EString description() const;
 
-    void startTls();
+    void startTls( bool = false, const EString & = "" );
     void stopTls();
     bool hasTls() const;
     bool isTlsShuttingDown() const;

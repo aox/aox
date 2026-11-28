@@ -107,6 +107,7 @@ public:
         LdapServerAddress,
         HttpAddress,
         HttpsAddress,
+        TlsCaFile,
         // additional texts go ABOVE THIS LINE
         NumTexts
     };

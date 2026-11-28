@@ -3,17 +3,19 @@
 #ifndef TLSTHREAD_H
 #define TLSTHREAD_H
 
-#include "global.h"
+#include "estring.h"
 
 
 class TlsThread
     : public Garbage
 {
 public:
-    TlsThread( bool = false );
+    TlsThread( bool = false, const EString & = "" );
     ~TlsThread();
 
     static void setup();
+    static void setupClient();
+    static bool canVerify();
 
     void setServerFD( int );
     void setClientFD( int );
