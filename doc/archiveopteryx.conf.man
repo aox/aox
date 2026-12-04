@@ -613,6 +613,9 @@ proxy configurations.
 .IP use-tls
 regulates whether Archiveopteryx supports TLS at all. The default is
 .IR enabled .
+TLS 1.2 is the oldest version accepted, as a client and as a server,
+since RFC8996 deprecates everything older. Key exchange prefers
+X25519MLKEM768 where the peer supports it.
 .IP tls-certificate
 is the absolute file name of the TLS private key and signed certificate,
 e.g.

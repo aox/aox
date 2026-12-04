@@ -82,6 +82,10 @@ static void * trampoline( void * t )
 }
 
 
+// Key exchange groups, best first.
+static const char * groups =
+    "X25519MLKEM768:x25519:secp384r1:secp256r1:ffdhe3072:ffdhe2048";
+
 static SSL_CTX * ctx = 0;
 static SSL_CTX * clientCtx = 0;
 static bool caLoaded = false;
@@ -103,8 +107,15 @@ void TlsThread::setup()
         ;
     SSL_CTX_set_options( ctx, options );
 
-    SSL_CTX_set_cipher_list( ctx, "kEDH:HIGH:!aNULL:!MD5" );
     SSL_CTX_set_min_proto_version( ctx, TLS1_2_VERSION );
+
+    // HIGH includes kRSA, which has no forward secrecy. PSK and SRP
+    // cannot work at all, so let's not offer them.
+    SSL_CTX_set_cipher_list( ctx, "kEDH:HIGH:!aNULL:!MD5:!kRSA:!PSK:!SRP" );
+
+    if ( !SSL_CTX_set1_groups_list( ctx, groups ) )
+        log( "OpenSSL rejected the group list: " + EString( groups ),
+             Log::Error );
 
     EString certFile( Configuration::text( Configuration::TlsCertFile ) );
     if ( certFile.isEmpty() ) {
@@ -146,10 +157,13 @@ void TlsThread::setup()
 void TlsThread::setupClient()
 {
     clientCtx = ::SSL_CTX_new( SSLv23_client_method() );
-    SSL_CTX_set_options( clientCtx,
-                         SSL_OP_ALL | SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 );
+    SSL_CTX_set_options( clientCtx, SSL_OP_ALL );
     SSL_CTX_set_min_proto_version( clientCtx, TLS1_2_VERSION );
     SSL_CTX_set_cipher_list( clientCtx, "HIGH:!aNULL:!MD5:!RC4:!3DES:!kRSA" );
+
+    if ( !SSL_CTX_set1_groups_list( clientCtx, groups ) )
+        log( "OpenSSL rejected the group list: " + EString( groups ),
+             Log::Error );
     SSL_CTX_set_verify( clientCtx, SSL_VERIFY_PEER, 0 );
     SSL_CTX_set_verify_depth( clientCtx, 9 );
 
