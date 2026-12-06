@@ -28,6 +28,7 @@ public:
     bool isShuttingDown() const;
 
     bool sslErrorSeriousness( int );
+    void flushAlert();
     
     void close();
 

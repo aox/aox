@@ -479,6 +479,8 @@ void TlsThread::start()
         }
     }
 
+    flushAlert();
+
     if ( d->encfd >= 0 )
         ::close( d->encfd );
     if ( d->ctfd >= 0 )
@@ -486,6 +488,45 @@ void TlsThread::start()
     SSL_free( d->ssl );
     d->ssl = 0;
     pthread_exit( 0 );
+}
+
+
+/*! Writes whatever encrypted bytes openssl still has for the peer,
+    but just briefly. This helps to write a final alert.
+*/
+
+void TlsThread::flushAlert()
+{
+    if ( d->encfd < 0 || !d->networkBio || !d->encwb )
+        return;
+
+    while ( true ) {
+        if ( d->encwbo >= d->encwbs ) {
+            d->encwbo = 0;
+            d->encwbs = BIO_read( d->networkBio, d->encwb, bs );
+            if ( d->encwbs <= 0 ) {
+                d->encwbs = 0;
+                return;
+            }
+        }
+
+        // an alert record is a handful of bytes, and we're closing the
+        // connection either way, so let's just wait for a few instants.
+        struct timeval tv;
+        tv.tv_sec = 0;
+        tv.tv_usec = 100000;
+        fd_set w;
+        FD_ZERO( &w );
+        FD_SET( d->encfd, &w );
+        if ( ::select( d->encfd + 1, 0, &w, 0, &tv ) <= 0 )
+            return;
+
+        int r = ::write( d->encfd, d->encwb + d->encwbo,
+                         d->encwbs - d->encwbo );
+        if ( r <= 0 )
+            return;
+        d->encwbo += r;
+    }
 }
 
 
