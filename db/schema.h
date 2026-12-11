@@ -131,6 +131,7 @@ private:
     bool stepTo103();
     bool stepTo104();
     bool stepTo105();
+    bool stepTo106();
 
     void describeStep( const EString & );
 };

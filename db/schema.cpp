@@ -620,6 +620,8 @@ bool Schema::singleStep()
         c = stepTo104(); break;
     case 104:
         c = stepTo105(); break;
+    case 105:
+        c = stepTo106(); break;
     default:
         d->l->log( "Internal error. Reached impossible revision " +
                    fn( d->revision ) + ".", Log::Disaster );
@@ -4621,5 +4623,24 @@ bool Schema::stepTo105()
                    "modseq bigint not null primary key,"
                    "recorded_at timestamp with time zone not null "
                    "default current_timestamp)" );
+    return true;
+}
+
+
+/*! Adds the RFC3461 envelope parameters to deliveries and
+    delivery_recipients. The column defaults match RFC3461.
+*/
+
+bool Schema::stepTo106()
+{
+    describeStep( "Adding configurable DSNs per recipient." );
+    d->t->enqueue( "alter table deliveries add envid text" );
+    d->t->enqueue( "alter table deliveries add ret_full boolean" );
+    d->t->enqueue( "alter table delivery_recipients "
+                   "add notify_success boolean not null default false" );
+    d->t->enqueue( "alter table delivery_recipients "
+                   "add notify_delay boolean not null default false" );
+    d->t->enqueue( "alter table delivery_recipients "
+                   "add notify_failure boolean not null default true" );
     return true;
 }

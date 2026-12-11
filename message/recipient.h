@@ -26,6 +26,15 @@ public:
 
     enum Action { Unknown, Failed, Delayed, Delivered, Relayed, Expanded };
 
+    void setNotifyOnSuccess( bool );
+    bool notifyOnSuccess() const;
+
+    void setNotifyOnDelay( bool );
+    bool notifyOnDelay() const;
+
+    void setNotifyOnFailure( bool );
+    bool notifyOnFailure() const;
+
     void setAction( Action, const EString & );
     Action action() const;
     EString status() const;

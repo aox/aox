@@ -13,6 +13,7 @@ class EString;
 class UString;
 class Address;
 class Mailbox;
+class Recipient;
 class SieveAction;
 class SieveScript;
 class Injectee;
@@ -29,7 +30,7 @@ public:
     void setSender( Address * );
     void addRecipient( Address *, Mailbox *, User *, SieveScript * );
     void addRecipient( Address *, EventHandler * );
-    void addSubmission( Address * );
+    void addSubmission( Recipient * );
     void setMessage( Injectee *, Date * );
 
     Address * sender() const;
@@ -52,7 +53,7 @@ public:
     List<SieveAction> * actions( const Address * ) const;
 
     List<Mailbox> * mailboxes() const;
-    List<Address> * forwarded() const;
+    List<Recipient> * forwarded() const;
     List<SieveAction> * vacations() const;
     bool rejected() const;
 
@@ -60,6 +61,12 @@ public:
 
     void setForwardingDate( Date * );
     Date * forwardingDate() const;
+
+    void setEnvelopeId( const EString & );
+    EString envelopeId() const;
+
+    void setReturnWanted( const EString & );
+    EString returnWanted() const;
 
 private:
     class SieveData * d;

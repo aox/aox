@@ -234,3 +234,14 @@ begin
     drop table modseqtimes;
     return 0;
 end;$$ language 'plpgsql';
+
+create or replace function downgrade_to_105()
+returns int as $$
+begin
+    alter table delivery_recipients drop notify_failure;
+    alter table delivery_recipients drop notify_delay;
+    alter table delivery_recipients drop notify_success;
+    alter table deliveries drop ret_full;
+    alter table deliveries drop envid;
+    return 0;
+end;$$ language 'plpgsql';

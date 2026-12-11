@@ -24,8 +24,8 @@ public:
     void setEnvelopeId( const EString & );
     EString envelopeId() const;
 
-    void setFullReport( bool );
-    bool fullReport() const;
+    void setReturnWanted( const EString & );
+    EString returnWanted() const;
 
     void setReceivedFrom( const EString & );
     EString receivedFrom() const;

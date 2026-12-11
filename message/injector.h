@@ -10,6 +10,7 @@
 class Query;
 class Header;
 class Address;
+class Recipient;
 class Mailbox;
 class Bodypart;
 class Annotation;
@@ -58,8 +59,9 @@ public:
     EString error() const;
 
     void addInjection( List<Injectee> * );
-    void addDelivery( Injectee *, Address *, List<Address> *,
-                      class Date * = 0 );
+    void addDelivery( Injectee *, Address *, List<Recipient> *,
+                      class Date * = 0,
+                      const EString & = "", const EString & = "" );
 
     void setTransaction( class Transaction * );
 

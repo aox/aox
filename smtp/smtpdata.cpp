@@ -213,7 +213,7 @@ void SmtpData::execute()
         while ( it ) {
             if ( server()->dialect() == SMTP::Submit ||
                  it->remote() ) {
-                server()->sieve()->addSubmission( it->address() );
+                server()->sieve()->addSubmission( it->recipient() );
                 remotes = true;
             }
             ++it;

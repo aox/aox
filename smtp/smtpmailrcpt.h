@@ -32,6 +32,7 @@ public:
     void execute();
 
     class Address * address() const;
+    class Recipient * recipient() const;
     bool remote() const;
 
 private:

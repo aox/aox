@@ -88,14 +88,18 @@ public:
     struct Delivery
         : public Garbage
     {
-        Delivery( Injectee * m, Address * a, List<Address> * l, Date * when )
-            : message( m ), sender( a ), recipients( l ), later( when )
+        Delivery( Injectee * m, Address * a, List<Recipient> * l,
+                  Date * when, const EString & id, const EString & r )
+            : message( m ), sender( a ), recipients( l ), later( when ),
+              envid( id ), ret( r )
         {}
 
         Injectee * message;
         Address * sender;
-        List<Address> * recipients;
+        List<Recipient> * recipients;
         Date * later;
+        EString envid;
+        EString ret;
     };
 
     List<Injectee> messages;
@@ -246,14 +250,18 @@ void Injector::addInjection( List<Injectee> * messages )
 /*! Notes that \a message must be injected, and spooled for delivery
     to the specified \a recipients from the given \a sender, and
     delivered \a later if \a later is non-null.
+
+    \a envid and \a ret are the RFC3461 ENVID and RET parameters.
 */
 
 void Injector::addDelivery( Injectee * message, Address * sender,
-                            List<Address> * recipients,
-                            Date * later )
+                            List<Recipient> * recipients,
+                            Date * later,
+                            const EString & envid, const EString & ret )
 {
     d->deliveries.append( new InjectorData::Delivery( message, sender,
-                                                      recipients, later ) );
+                                                      recipients, later,
+                                                      envid, ret ) );
 }
 
 
@@ -662,7 +670,13 @@ void Injector::findDependencies()
     List<InjectorData::Delivery>::Iterator di( d->deliveries );
     while ( di ) {
         senders->append( di->sender );
-        updateAddresses( di->recipients );
+        List<Address> * recipients = new List<Address>;
+        List<Recipient>::Iterator ri( di->recipients );
+        while ( ri ) {
+            recipients->append( ri->finalRecipient() );
+            ++ri;
+        }
+        updateAddresses( recipients );
         ++di;
     }
     updateAddresses( senders );
@@ -1925,31 +1939,47 @@ void Injector::insertDeliveries()
 
         Query * q =
             new Query( "insert into deliveries "
-                       "(sender,message,injected_at,expires_at,deliver_after) "
+                       "(sender,message,injected_at,expires_at,deliver_after,"
+                       "envid,ret_full) "
                        "values ($1,$2,current_timestamp,"
-                       "current_timestamp+interval '2 weeks',$3)", 0 );
+                       "current_timestamp+interval '2 weeks',$3,$4,$5)", 0 );
         q->bind( 1, sender->id() );
         q->bind( 2, di->message->databaseId() );
         if ( di->later )
             q->bind( 3, di->later->isoDateTime() );
         else
             q->bindNull( 3 );
+        if ( di->envid.isEmpty() )
+            q->bindNull( 4 );
+        else
+            q->bind( 4, di->envid );
+        if ( di->ret.isEmpty() )
+            q->bindNull( 5 );
+        else
+            q->bind( 5, di->ret == "full" );
         d->transaction->enqueue( q );
 
         uint n = 0;
-        List<Address>::Iterator it( di->recipients );
+        List<Recipient>::Iterator it( di->recipients );
         EStringList domains;
         while ( it ) {
-            Address * a = d->addresses.find( AddressCreator::key( it ) );
+            Address * a =
+                d->addresses.find( AddressCreator::key(
+                                       it->finalRecipient() ) );
             domains.append( a->domain().utf8().lower() );
             Query * q =
                 new Query(
-                    "insert into delivery_recipients (delivery,recipient) "
+                    "insert into delivery_recipients "
+                    "(delivery,recipient,"
+                    "notify_success,notify_delay,notify_failure) "
                     "values ("
                     "currval(pg_get_serial_sequence('deliveries','id')),"
-                    "$1)", 0
+                    "$1,$2,$3,$4)", 0
                 );
             q->bind( 1, a->id() );
+            q->bind( 2, it->notifyOnSuccess() );
+            q->bind( 3, it->notifyOnDelay() );
+            q->bind( 4, it->notifyOnFailure() );
             d->transaction->enqueue( q );
             n++;
             ++it;
@@ -2020,9 +2050,9 @@ void Injector::logDescription()
         msg.append( " to " );
 
         EStringList to;
-        List<Address>::Iterator a( del->recipients );
+        List<Recipient>::Iterator a( del->recipients );
         while ( a ) {
-            to.append( a->lpdomain() );
+            to.append( a->finalRecipient()->lpdomain() );
             ++a;
         }
         msg.append( to.join( ", " ) );

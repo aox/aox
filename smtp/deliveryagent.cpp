@@ -32,6 +32,8 @@ public:
     {}
 
     uint messageId;
+    EString envid;
+    EString ret;
     Transaction * t;
     Query * qm;
     Query * qs;
@@ -86,7 +88,8 @@ void DeliveryAgent::execute()
     if ( !d->t ) {
         d->t = new Transaction( this );
         d->qm = new Query(
-            "select id, sender, current_timestamp > expires_at as expired "
+            "select id, sender, envid, ret_full, "
+            "current_timestamp > expires_at as expired "
             "from deliveries where message=$1 for update",
             this );
         d->qm->bind( 1, d->messageId );
@@ -106,6 +109,11 @@ void DeliveryAgent::execute()
 
         d->deliveryId = r->getInt( "id" );
 
+        if ( !r->isNull( "envid" ) )
+            d->envid = r->getEString( "envid" );
+        if ( !r->isNull( "ret_full" ) )
+            d->ret = r->getBoolean( "ret_full" ) ? "full" : "hdrs";
+
         d->qs = new Query( "select localpart::text, domain::text "
                            " from addresses where id=$1", this );
         d->qs->bind( 1, r->getInt( "sender" ) );
@@ -113,6 +121,7 @@ void DeliveryAgent::execute()
 
         d->qr = new Query(
             "select recipient,localpart::text,domain::text,action,status,"
+            "notify_success,notify_delay,notify_failure,"
             "extract(epoch from last_attempt)::integer as last_attempt "
             "from delivery_recipients dr join addresses "
             "on (recipient=addresses.id) "
@@ -255,6 +264,8 @@ void DeliveryAgent::createDSN()
 {
     d->dsn = new DSN;
     d->dsn->setMessage( d->message );
+    d->dsn->setEnvelopeId( d->envid );
+    d->dsn->setReturnWanted( d->ret );
 
     Row * r = d->qs->nextRow();
     Address * a = new Address( UString(),
@@ -288,6 +299,10 @@ void DeliveryAgent::createDSN()
         if ( !r->isNull( "status" ) )
             status = r->getEString( "status" );
         recipient->setAction( action, status );
+
+        recipient->setNotifyOnSuccess( r->getBoolean( "notify_success" ) );
+        recipient->setNotifyOnDelay( r->getBoolean( "notify_delay" ) );
+        recipient->setNotifyOnFailure( r->getBoolean( "notify_failure" ) );
 
         if ( !r->isNull( "last_attempt" ) ) {
             Date * date = new Date;
@@ -352,10 +367,15 @@ void DeliveryAgent::logDelivery( DSN * dsn )
 
 Injector * DeliveryAgent::injectBounce( DSN * dsn )
 {
-    List<Address> * l = new List<Address>;
     if ( dsn->sender()->type() != Address::Normal )
         return 0;
-    l->append( dsn->sender() );
+    // a DSN asks for no DSNs of its own, explicitly, both using an empty
+    // sender address and using NOTIFY=NEVER.
+    Recipient * r = new Recipient;
+    r->setFinalRecipient( dsn->sender() );
+    r->setNotifyOnFailure( false );
+    List<Recipient> * l = new List<Recipient>;
+    l->append( r );
 
     Injector * i = new Injector( this );
     i->setTransaction( d->t );

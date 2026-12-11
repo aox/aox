@@ -15,6 +15,7 @@
 #include "message.h"
 #include "bodypart.h"
 #include "injector.h"
+#include "recipient.h"
 #include "collation.h"
 #include "mimefields.h"
 #include "estringlist.h"
@@ -86,8 +87,10 @@ public:
     Address * sender;
     List<Recipient> recipients;
     Recipient * currentRecipient;
-    List<Address> submissions;
+    List< ::Recipient > submissions;
     Date * forwardingDate;
+    EString envid;
+    EString ret;
     Injectee * message;
     Date * arrivalTime;
     uint state;
@@ -311,10 +314,10 @@ void Sieve::execute()
             d->injector->addAddress( i->senderAddress() );
             d->injector->addAddress( i->recipientAddress() );
 
-            List<Address> * remote = new List<Address>;
-            remote->append( i->recipientAddress() );
+            List< ::Recipient > * remote = new List< ::Recipient >;
+            remote->append( new ::Recipient( i->recipientAddress(), 0 ) );
             if ( Configuration::toggle( Configuration::SubmitCopyToSender ) )
-                remote->append( i->senderAddress() );
+                remote->append( new ::Recipient( i->senderAddress(), 0 ) );
             d->injector->addDelivery( i->message(),
                                       new Address(),
                                       remote );
@@ -344,10 +347,11 @@ void Sieve::execute()
             d->injector->addInjection( &x );
         }
 
-        List<Address> * f = forwarded();
+        List< ::Recipient > * f = forwarded();
         if ( !f->isEmpty() )
             d->injector->addDelivery( d->message, sender(), f,
-                                      d->forwardingDate );
+                                      d->forwardingDate,
+                                      envelopeId(), returnWanted() );
 
         d->state = 3;
         d->injector->execute();
@@ -411,12 +415,12 @@ void Sieve::setSender( Address * address )
 
 
 /*! Records that the message should be forwarded via the smarthost to
-    \a address.
+    \a recipient.
 */
 
-void Sieve::addSubmission( Address * address )
+void Sieve::addSubmission( ::Recipient * recipient )
 {
-    d->submissions.append( address );
+    d->submissions.append( recipient );
 }
 
 
@@ -429,6 +433,46 @@ void Sieve::addSubmission( Address * address )
 void Sieve::setForwardingDate( class Date * later )
 {
     d->forwardingDate = later;
+}
+
+
+/*! Records that the sender supplied the RFC3461 ENVID parameter \a
+    envid. This applies only to messages delivered to the smarthost.
+*/
+
+void Sieve::setEnvelopeId( const EString & envid )
+{
+    d->envid = envid;
+}
+
+
+/*! Returns what setEnvelopeId() recorded, or an empty string if the
+    sender did not supply an ENVID.
+*/
+
+EString Sieve::envelopeId() const
+{
+    return d->envid;
+}
+
+
+/*! Records that the sender supplied the RFC3461 RET parameter \a
+    ret, which is either "full" or "hdrs".
+*/
+
+void Sieve::setReturnWanted( const EString & ret )
+{
+    d->ret = ret.lower();
+}
+
+
+/*! Returns what setReturnWanted() recorded, or an empty string if the
+    sender did not supply a RET.
+*/
+
+EString Sieve::returnWanted() const
+{
+    return d->ret;
 }
 
 
@@ -1798,15 +1842,15 @@ List<Mailbox> * Sieve::mailboxes() const
 }
 
 
-/*! Returns a list of the Address objects to which this message should
-    be forwarded.
+/*! Returns a list of the Recipient objects to which this message
+    should be forwarded.
 
     The return value is never 0.
 */
 
-List<Address> * Sieve::forwarded() const
+List< ::Recipient > * Sieve::forwarded() const
 {
-    List<Address> * r = new List<Address>;
+    List< ::Recipient > * r = new List< ::Recipient >;
     EStringList uniq;
     List<SieveData::Recipient>::Iterator i( d->recipients );
     while ( i ) {
@@ -1816,16 +1860,16 @@ List<Address> * Sieve::forwarded() const
                 EString s = a->recipientAddress()->lpdomain();
                 if ( !uniq.contains( s ) ) {
                     uniq.append( s );
-                    r->append( a->recipientAddress() );
+                    r->append( new ::Recipient( a->recipientAddress(), 0 ) );
                 }
             }
             ++a;
         }
         ++i;
     }
-    List<Address>::Iterator a( d->submissions );
+    List< ::Recipient >::Iterator a( d->submissions );
     while ( a ) {
-        EString s = a->lpdomain();
+        EString s = a->finalRecipient()->lpdomain();
         if ( !uniq.contains( s ) ) {
             uniq.append( s );
             r->append( a );

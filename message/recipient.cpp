@@ -18,7 +18,10 @@ public:
           finalRecipient( 0 ),
           action( Recipient::Unknown ),
           lastAttemptDate( 0 ),
-          mailbox( 0 )
+          mailbox( 0 ),
+          notifyOnSuccess( false ),
+          notifyOnDelay( false ),
+          notifyOnFailure( true )
     {}
 
     Address * originalRecipient;
@@ -30,6 +33,9 @@ public:
     Date * lastAttemptDate;
     EString finalLogId;
     Mailbox * mailbox;
+    bool notifyOnSuccess;
+    bool notifyOnDelay;
+    bool notifyOnFailure;
 };
 
 
@@ -75,6 +81,60 @@ Recipient::Recipient( Address * a, Mailbox * m )
 {
     d->finalRecipient = a;
     d->mailbox = m;
+}
+
+
+/*! Records whether the sender wants to hear about successful delivery
+    to this recipient, as per \a n. The initial value is false.
+*/
+
+void Recipient::setNotifyOnSuccess( bool n )
+{
+    d->notifyOnSuccess = n;
+}
+
+
+/*! Returns whatever setNotifyOnSuccess() set. */
+
+bool Recipient::notifyOnSuccess() const
+{
+    return d->notifyOnSuccess;
+}
+
+
+/*! Records whether the sender wants to hear about delays, as per \a
+    n. The initial value is false.
+*/
+
+void Recipient::setNotifyOnDelay( bool n )
+{
+    d->notifyOnDelay = n;
+}
+
+
+/*! Returns whatever setNotifyOnDelay() set. */
+
+bool Recipient::notifyOnDelay() const
+{
+    return d->notifyOnDelay;
+}
+
+
+/*! Records whether the sender wants to hear about failure, as per \a
+    n. The initial value is true.
+*/
+
+void Recipient::setNotifyOnFailure( bool n )
+{
+    d->notifyOnFailure = n;
+}
+
+
+/*! Returns whatever setNotifyOnFailure() set. */
+
+bool Recipient::notifyOnFailure() const
+{
+    return d->notifyOnFailure;
 }
 
 

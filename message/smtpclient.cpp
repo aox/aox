@@ -14,6 +14,7 @@
 #include "address.h"
 #include "message.h"
 #include "ustring.h"
+#include "estringlist.h"
 // time
 #include <time.h>
 
@@ -28,7 +29,8 @@ public:
           wbt( 0 ), wbs( 0 ),
           enhancedstatuscodes( false ),
           unicode( false ),
-          size( false )
+          size( false ),
+          dsnExtension( false )
     {}
 
     enum State { Invalid,
@@ -52,6 +54,7 @@ public:
     bool enhancedstatuscodes;
     bool unicode;
     bool size;
+    bool dsnExtension;
     Timer * closeTimer;
     class TimerCloser
         : public EventHandler
@@ -289,6 +292,16 @@ void SmtpClient::sendCommand()
             send.append( " size=" );
             send.append( fn( d->dotted.length() ) );
         }
+        if ( d->dsnExtension ) {
+            if ( !d->dsn->envelopeId().isEmpty() ) {
+                send.append( " envid=" );
+                send.append( d->dsn->envelopeId() );
+            }
+            if ( !d->dsn->returnWanted().isEmpty() ) {
+                send.append( " ret=" );
+                send.append( d->dsn->returnWanted() );
+            }
+        }
 
         d->state = SmtpClientData::MailFrom;
         break;
@@ -306,6 +319,20 @@ void SmtpClient::sendCommand()
             ++d->rcptTo;
         if ( d->rcptTo ) {
             send = "rcpt to:<" + d->rcptTo->finalRecipient()->lpdomain() + ">";
+            if ( d->dsnExtension ) {
+                EStringList notify;
+                if ( d->rcptTo->notifyOnSuccess() )
+                    notify.append( "success" );
+                if ( d->rcptTo->notifyOnDelay() )
+                    notify.append( "delay" );
+                if ( d->rcptTo->notifyOnFailure() )
+                    notify.append( "failure" );
+                send.append( " notify=" );
+                if ( notify.isEmpty() )
+                    send.append( "never" );
+                else
+                    send.append( notify.join( "," ) );
+            }
         }
         else {
             if ( !d->accepted.isEmpty() ) {
@@ -558,8 +585,6 @@ bool SmtpClient::ready() const
     recipients. Updates the \a dsn and its recipients with information
     about which recipients fail or succeed, and how. Notifies \a user
     when it's done.
-
-    Does not use DSN::envelopeId() at present.
 */
 
 void SmtpClient::send( DSN * dsn, EventHandler * user )
@@ -643,6 +668,9 @@ void SmtpClient::recordExtension( const EString & line )
     else if ( w == "size" ) {
         d->size = true;
         ::observedSize = l.section( " ", 2 ).number( 0 );
+    }
+    else if ( w == "dsn" ) {
+        d->dsnExtension = true;
     }
 }
 

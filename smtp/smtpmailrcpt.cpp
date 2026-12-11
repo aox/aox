@@ -7,6 +7,7 @@
 #include "estringlist.h"
 #include "smtpparser.h"
 #include "smtpclient.h"
+#include "recipient.h"
 #include "address.h"
 #include "mailbox.h"
 #include "query.h"
@@ -91,14 +92,14 @@ void SmtpMailFrom::addParam( const EString & name, const EString & value )
 {
     if ( name == "ret" ) {
         if ( value.lower() == "full" || value.lower() == "hdrs" ) {
-            // XXX do what?
+            server()->sieve()->setReturnWanted( value.lower() );
         }
         else {
             respond( 501, "RET must be FULL or HDRS", "5.5.4" );
         }
     }
     else if ( name == "envid" ) {
-        // XXX do what?
+        server()->sieve()->setEnvelopeId( value );
     }
     else if ( name == "smtputf8" ) {
         // Nothing needed except to avoid "unknown parameter" errors
@@ -204,7 +205,9 @@ void SmtpMailFrom::execute()
         else if ( d->address->type() == Address::Normal )
             copy = d->address;
         if ( copy ) {
-            server()->sieve()->addSubmission( copy );
+            Recipient * r = new Recipient;
+            r->setFinalRecipient( copy );
+            server()->sieve()->addSubmission( r );
             respond( 0, "Will send a copy to " + copy->lpdomain() );
         }
     }
@@ -225,8 +228,9 @@ class SmtpRcptToData
     : public Garbage
 {
 public:
-    SmtpRcptToData(): address( 0 ), added( false ) {}
+    SmtpRcptToData(): address( 0 ), recipient( 0 ), added( false ) {}
     Address * address;
+    Recipient * recipient;
     bool added;
 };
 
@@ -247,6 +251,8 @@ SmtpRcptTo::SmtpRcptTo( SMTP * s, SmtpParser * p )
     p->require( ":" );
     p->whitespace();
     d->address = p->address();
+    d->recipient = new Recipient;
+    d->recipient->setFinalRecipient( d->address );
     p->whitespace();
 
     EStringList paramsSeen;
@@ -268,7 +274,7 @@ void SmtpRcptTo::execute()
 {
     if ( !d->added ) {
         if ( server()->dialect() == SMTP::Submit )
-            server()->sieve()->addSubmission( d->address );
+            server()->sieve()->addSubmission( d->recipient );
         else
             server()->sieve()->addRecipient( d->address, this );
         d->added = true;
@@ -323,25 +329,32 @@ void SmtpRcptTo::execute()
 void SmtpRcptTo::addParam( const EString & name, const EString & value )
 {
     if ( name == "notify" ) {
+        // NOTIFY replaces the RFC3461 default...
+        bool success = false;
+        bool delay = false;
+        bool failure = false;
         if ( value.lower() == "never" ) {
+            // no DSNs at all, then
         }
         else {
             EStringList::Iterator v( EStringList::split( ',', value.lower() ) );
             while ( v ) {
-                if ( v->lower() == "success" ) {
-                    // but what do we do with these values?
-                }
-                else if ( v->lower() == "delay" ) {
-                }
-                else if ( v->lower() == "failure" ) {
-                }
-                else {
+                if ( *v == "success" )
+                    success = true;
+                else if ( *v == "delay" )
+                    delay = true;
+                else if ( *v == "failure" )
+                    failure = true;
+                else
                     respond( 501, "Bad NOTIFY value: " + v->quoted(),
                              "5.5.4" );
-                }
                 ++v;
             }
         }
+        // ... so we replace the constructor's values
+        d->recipient->setNotifyOnSuccess( success );
+        d->recipient->setNotifyOnDelay( delay );
+        d->recipient->setNotifyOnFailure( failure );
     }
     else if ( name == "orcpt" ) {
         if ( value.lower().startsWith( "rfc822;" ) ) {
@@ -382,6 +395,17 @@ void SmtpRcptTo::addParam( const EString & name, const EString & value )
 Address * SmtpRcptTo::address() const
 {
     return d->address;
+}
+
+
+/*! Returns a pointer to the Recipient describing this recipient
+    address and the DSNs the sender wants for it. If the command was
+    syntactically correct, this is never a null pointer.
+*/
+
+Recipient * SmtpRcptTo::recipient() const
+{
+    return d->recipient;
 }
 
 

@@ -18,14 +18,13 @@ class DSNData
 public:
     DSNData()
         : message( 0 ),
-          full( true ),
           arrivalDate( 0 ),
           resultDate( 0 ),
           sender( 0 )
         {}
     Message * message;
     EString envid;
-    bool full;
+    EString ret;
     EString receivedFrom;
     Date * arrivalDate;
     Date * resultDate;
@@ -90,23 +89,26 @@ EString DSN::envelopeId() const
 }
 
 
-/*! Records that the resulting DSN should include the entire message()
-    if \a full is true, and just its top-level header if \a full is
-    false. The initial value is true (this may change in a future
-    version).
+/*! Records the RET value \a ret, which is "full" if the resulting DSN
+    should include all of message(), "hdrs" if it should include just
+    the top-level header, and empty if the sender did not say. Any
+    other value is treated as empty.
 */
 
-void DSN::setFullReport( bool full )
+void DSN::setReturnWanted( const EString & ret )
 {
-    d->full = full;
+    d->ret = ret.lower();
+    if ( d->ret == "full" || d->ret == "hdrs" || d->ret.isEmpty() )
+        return;
+    d->ret = "";
 }
 
 
-/*! Returns whatever setFullReport() set. */
+/*! Returns whatever setReturnWanted() set. */
 
-bool DSN::fullReport() const
+EString DSN::returnWanted() const
 {
-    return d->full;
+    return d->ret;
 }
 
 
@@ -194,7 +196,7 @@ Injectee * DSN::result() const
     r->children()->append( original );
 
     // set up the original message, either full or header-only
-    if ( fullReport() ) {
+    if ( returnWanted() == "full" ) {
         original->header()->add( "Content-Type", "text/rfc822-headers" );
         original->setData( message()->header()->asText( false ) );
 

@@ -14,7 +14,7 @@ create table mailstore (
     -- Grant: select, update
     revision    integer not null primary key
 );
-insert into mailstore (revision) values (105);
+insert into mailstore (revision) values (106);
 
 
 -- One entry for each unique address we've encountered.
@@ -482,7 +482,9 @@ create table deliveries (
                 unique,
     injected_at timestamp with time zone,
     expires_at  timestamp with time zone,
-    deliver_after timestamp with time zone
+    deliver_after timestamp with time zone,
+    envid       text,
+    ret_full    boolean
 );
 
 
@@ -496,7 +498,10 @@ create table delivery_recipients (
     recipient   integer not null references addresses(id),
     last_attempt timestamp with time zone,
     action      integer not null default 0,
-    status      text
+    status      text,
+    notify_success boolean not null default false,
+    notify_delay boolean not null default false,
+    notify_failure boolean not null default true
 );
 
 
